@@ -1,0 +1,35 @@
+FROM docker/sandbox-templates:opencode-docker
+
+# opencode-docker includes: Ubuntu, Node.js 22+, Git, Docker CLI,
+# Docker Engine (privileged inside microVM), opencode binary,
+# HTTP_PROXY/HTTPS_PROXY passthrough for sudo
+
+USER root
+
+# Enable pnpm package manager
+RUN corepack enable && corepack prepare pnpm@latest --activate
+
+# Remove npm version of opencode, then install Go binary
+RUN rm -rf /usr/local/share/npm-global/lib/node_modules/opencode-ai && \
+    rm -f /usr/local/share/npm-global/bin/opencode /usr/local/share/npm-global/bin/opencode-real
+RUN curl -fsSL https://opencode.ai/install | bash && \
+    cp /root/.opencode/bin/opencode /usr/local/bin/opencode && \
+    chmod +x /usr/local/bin/opencode
+
+# Install Playwright system dependencies for browser testing
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    xvfb \
+    libgbm-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Switch to non-root agent user for all user-level tools
+USER agent
+
+# Setup pnpm global bin directory
+RUN SHELL=/bin/bash pnpm setup
+
+# Install verdaccio globally (runs natively, no Docker needed)
+RUN bash -c "source ~/.bashrc && pnpm add -g verdaccio"
+
+# Verify toolchain
+RUN bash -c "source ~/.bashrc && pnpm --version && node --version && docker --version"
